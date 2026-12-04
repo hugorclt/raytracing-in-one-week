@@ -1,0 +1,129 @@
+#pragma once
+
+#include "hittable.hpp"
+#include "hittable_list.hpp"
+#include "material.hpp"
+#include "ray.hpp"
+#include "rtweekend.hpp"
+#include "vec3.hpp"
+
+class Camera {
+public:
+  double aspect_ratio = 1.0;
+  int image_width = 100;
+  int samples_per_pixel = 10;
+  int max_depth = 10;
+  double vfov = 90;
+  point3 look_from = point3(0, 0, 0);
+  point3 lookat = point3(0, 0, -1);
+  vec3 vup = vec3(0, 1, 0);
+
+  double defocus_angle = 0;
+  double focus_dist = 10;
+
+  void render(const Hittable &world) {
+    initialize();
+
+    std::cout << "P3\n" << image_width << ' ' << _image_height << "\n255\n";
+
+    for (int j = 0; j < _image_height; j++) {
+      std::clog << "\rLine remaining: " << _image_height - j << " "
+                << std::flush;
+      for (int i = 0; i < image_width; i++) {
+        color pixel_color(0, 0, 0);
+        for (int sample = 0; sample < samples_per_pixel; sample++) {
+          Ray r = get_ray(i, j);
+          pixel_color += ray_color(r, world, max_depth);
+        }
+
+        write_color(std::cout, _pixel_sample_scale * pixel_color);
+      }
+    }
+    std::clog << "\rDONE" << std::flush;
+  }
+
+private:
+  int _image_height;
+  point3 _center;
+  point3 _pixel00_loc;
+  vec3 _pixel_delta_u;
+  vec3 _pixel_delta_v;
+  double _pixel_sample_scale;
+  vec3 u, v, w;
+  vec3 defocus_disk_u;
+  vec3 defocus_disk_v;
+
+  void initialize() {
+    _image_height = (int(image_width / aspect_ratio));
+    _image_height = _image_height < 1 ? 1 : _image_height;
+
+    _pixel_sample_scale = 1.0 / samples_per_pixel;
+
+    _center = look_from;
+
+    auto theta = degrees_to_radian(vfov);
+    auto h = std::tan(theta / 2);
+    auto viewport_height = 2 * h * focus_dist;
+    auto viewport_width =
+        viewport_height * (double(image_width) / _image_height);
+
+    w = unit_vector(look_from - lookat);
+    u = unit_vector(cross(vup, w));
+    v = cross(w, u);
+
+    auto viewport_u = viewport_width * u;
+    auto viewport_v = viewport_height * -v;
+
+    _pixel_delta_u = viewport_u / image_width;
+    _pixel_delta_v = viewport_v / _image_height;
+
+    auto viewport_upper_left =
+        _center - (focus_dist * w) - viewport_u / 2 - viewport_v / 2;
+    _pixel00_loc =
+        viewport_upper_left + 0.5 * (_pixel_delta_u + _pixel_delta_v);
+
+    auto defocus_radius =
+        focus_dist * std::tan(degrees_to_radian(defocus_angle / 2));
+    defocus_disk_u = u * defocus_radius;
+    defocus_disk_v = v * defocus_radius;
+  }
+
+  color ray_color(const Ray &r, const Hittable &world, int depth) const {
+    if (depth <= 0)
+      return color(0, 0, 0);
+
+    HitRecord rec;
+    if (world.hit(r, Interval(0.001, infinity), rec)) {
+      Ray scattered;
+      color attenuation;
+
+      if (rec._material->scatter(r, rec, attenuation, scattered))
+        return attenuation * ray_color(scattered, world, depth - 1);
+      return color(0, 0, 0);
+    }
+
+    vec3 unit_direction = unit_vector(r.dir());
+    auto a = 0.5 * (unit_direction.y() + 1.0);
+    return (1.0 - a) * color(1.0, 1.0, 1.0) + a * color(0.5, 0.7, 1.0);
+  }
+
+  Ray get_ray(int i, int j) const {
+    auto offset = sample_square();
+    auto pixel_sample = _pixel00_loc + ((i + offset.x()) * _pixel_delta_u) +
+                        ((j + offset.y()) * _pixel_delta_v);
+
+    auto ray_origin = (defocus_angle <= 0) ? _center : defocus_disk_sample();
+    auto ray_direction = pixel_sample - ray_origin;
+
+    return Ray(ray_origin, ray_direction);
+  }
+
+  vec3 sample_square() const {
+    return vec3(random_double() - 0.5, random_double() - 0.5, 0);
+  }
+
+  point3 defocus_disk_sample() const {
+    auto p = random_in_unit_disk();
+    return _center + (p[0] * defocus_disk_u) + (p[1] * defocus_disk_v);
+  }
+};

@@ -1,18 +1,20 @@
 #pragma once
 
 #include "hittable.hpp"
+#include <memory>
 
 class Sphere : public Hittable {
 private:
   point3 _center;
   double _radius;
+  std::shared_ptr<Material> _material;
 
 public:
-  Sphere(const point3 &center, double radius)
-      : _center(center), _radius(std::fmax(0, radius)) {}
+  Sphere(const point3 &center, double radius,
+         std::shared_ptr<Material> material)
+      : _center(center), _radius(std::fmax(0, radius)), _material(material) {}
 
-  bool hit(const Ray &r, double ray_tmin, double ray_tmax,
-           HitRecord &rec) const {
+  bool hit(const Ray &r, Interval t, HitRecord &rec) const override {
     vec3 oc = _center - r.origin();
     auto a = r.dir().length_squared();
     auto h = dot(r.dir(), oc);
@@ -24,16 +26,18 @@ public:
     } else {
       auto sqrtd = sqrt(discriminant);
       auto root = (h - sqrtd) / a;
-      if (root <= ray_tmin || ray_tmax <= root) {
+      if (!t.surround(root)) {
         root = (h + sqrtd) / a;
-        if (root <= ray_tmin || ray_tmax <= root) {
+        if (!t.surround(root)) {
           return false;
         }
       }
 
       rec._t = root;
       rec._p = r.at(rec._t);
-      rec._normal = (rec._p - center) / radius;
+      vec3 outward_normal = (rec._p - _center) / _radius;
+      rec.set_face_normal(r, outward_normal);
+      rec._material = _material;
       return true;
     }
   }
