@@ -8,7 +8,7 @@ OBJS		=	$(SRCS:$(SRCS_DIR)/%.cpp=$(OBJS_DIR)/%.o)
 DEPS		=	$(OBJS:.o=.d)
 
 CXX			=	c++
-CXXFLAGS	=	-Wall -Wextra -Werror -g3
+CXXFLAGS	=	-Wall -Wextra -Werror -O3 -std=c++20
 CPPFLAGS	=	-I./includes -MMD -MP
 LDLIBS		=	-lm
 
